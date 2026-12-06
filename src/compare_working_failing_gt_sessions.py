@@ -12,7 +12,7 @@ DATA_ROOT = ROOT / "raw_data" / "dataset-downloads"
 ENRICHED = ROOT / "outputs" / "labeler_gt_executions_with_signatures.csv"
 
 
-WORKING_SESSION = "ses_20260630-121953-LAPTOP-R36BQBTE"
+WORKING_SESSION = "ses_20260630-121953-DEV03-R36BQBTE"
 
 
 def parse_ts(value):

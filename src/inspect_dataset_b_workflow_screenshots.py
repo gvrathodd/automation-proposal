@@ -21,17 +21,17 @@ OUTPUT_FILE = OUTPUT_DIR / "dataset_b_screenshot_inspection.csv"
 
 TARGETS = [
     {
-        "session_id": "ses_20260701-175258-LAPTOP-76QMG9DE",
+        "session_id": "ses_20260701-175258-DEV03-76QMG9DE",
         "segment_index": 11,
         "label": "Edge > Notepad > Edge",
     },
     {
-        "session_id": "ses_20260701-180923-NEELA9BAF",
+        "session_id": "ses_20260701-180923-DEV06",
         "segment_index": 23,
         "label": "Edge > Notepad > Edge",
     },
     {
-        "session_id": "ses_20260701-183232-LAPTOP-76QMG9DE",
+        "session_id": "ses_20260701-183232-DEV03-76QMG9DE",
         "segment_index": 1,
         "label": "Edge > Notepad > Edge",
     },

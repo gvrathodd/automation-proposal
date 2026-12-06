@@ -5,7 +5,7 @@ This is the presentation-ready local prototype for Step 3E/3F.
 ## Open the reconstructed web interface
 
 ```powershell
-python prototype\pi_sandbox_server.py --open
+python demos/pi_payroll_items/pi_sandbox_server.py --open
 ```
 
 URL:
@@ -20,10 +20,12 @@ The page shows:
 - explicit human gate
 - an auditable automation trace
 
-## Run the automated demonstration
+## Run the automated demonstration (from the repository root)
 
 ```powershell
-python prototype\pi_demo_runner.py
+pip install -r requirements.txt
+python -m playwright install chromium
+python demos/pi_payroll_items/pi_demo_runner.py
 ```
 
 The six cases are:

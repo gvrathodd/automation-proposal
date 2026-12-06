@@ -1,5 +1,71 @@
 # From Operation Logs to an Automation Proposal
 
+**Raw desktop-activity logs in, a safe automation prototype out.** An end-to-end pipeline that
+segments 183,245 low-level events (clicks, keystrokes, app switches, screenshots) into work units
+with a gradient-boosting boundary model, discovers which business processes take the most time,
+and automates the biggest one with a human-in-the-loop Playwright bot that fills the form but
+never makes the business decision.
+
+<p align="center"><img src="docs/demo_pi.gif" alt="The PI automation filling a payroll-items form from a source case, safe-stopping on missing input, and stopping at the human gate before Register / Hold" width="820"></p>
+
+| | Result |
+|---|---|
+| Raw data | **183,245 events** across **78 sessions** (63 labelled, 15 unlabelled), 39,309 screenshots |
+| Boundary model (HistGradientBoosting) | candidate F1 **0.905**, PR-AUC **0.965**; end-to-end segmentation F1 **0.689**, mean boundary error **1.1 s** |
+| Process discovery | **540 work units** grouped into **6 process families**; payroll items (PI) = **35.8 %** of observed time, leave applications (LA) = **24.2 %** |
+| Automation prototype | **16 / 16** controlled validations and **6 / 6** variant tests passed; safe stops on missing or invalid input |
+| Real-data replay | all **209** observed PI segments mapped back to raw events; human-decision points kept manual |
+
+```mermaid
+flowchart LR
+    A["Raw logs<br/>183k events"] --> B["Sessions +<br/>ground truth"]
+    B --> C["Boundary model<br/>HistGradientBoosting"]
+    C --> D["540 work units<br/>segments.jsonl"]
+    D --> E["Process discovery<br/>OCR + evidence layers"]
+    E --> F["Automation decision<br/>PI first, then LA"]
+    F --> G["Playwright HITL bot<br/>stops at human gate"]
+    G --> H["Validation +<br/>real-data replay"]
+```
+
+**Links:** [Final report (PDF)](reports/FINAL_REPORT_From_Operation_Logs_to_Automation_Proposal_FINAL.pdf) ·
+[Demo video: LA + PI](https://youtu.be/82_9SsIhONg) · [Demo video: PI only](https://youtu.be/LL4OfRidPTM) ·
+[Decision scorecard](outputs/STEP2_DECISION_SCORECARD_FINAL.xlsx) · [LA extension](docs/LA_AUTOMATION.md) ·
+[Work log](reports/Work_log_Final.docx)
+
+**Tech:** Python · pandas · scikit-learn · Playwright · PaddleOCR (Japanese) · openpyxl
+
+## Try the demo (2 minutes)
+
+```bash
+pip install -r requirements.txt
+python -m playwright install chromium
+python demos/pi_payroll_items/pi_demo_runner_live.py      # payroll items
+python demos/la_leave_applications/la_demo_runner_live.py # leave applications
+```
+
+The demos run against local reconstructed copies of the business screens, so nothing touches a
+real system.
+
+## Start here: the final script for each step
+
+All scripts are in `src/` and run from the repository root. Older versions of the same steps are
+kept in [`src/archive/`](src/archive) to show the iteration; they are not needed to reproduce the results.
+
+| Step | Final script(s) | Main output |
+|---|---|---|
+| 1. Load data, rebuild sessions | `loader.py`, `ground_truth.py`, `gt_boundaries.py` | sessions, ground-truth boundaries |
+| 2. Learn work-unit boundaries (Dataset A) | `boundary_analysis.py` → `train_segment_boundary_model_repaired.py` → `rebuild_gt_and_segment_evaluation_v2.py` | boundary model + evaluation |
+| 3. Segment the unlabelled data (Dataset B) | `build_final_dataset_b_segments_v2.py` | [`segments.jsonl`](segments.jsonl) (540 work units) |
+| 4. Discover process families | `analyze_dataset_b_step2_processes.py` → `discover_step2_layer5_subprocesses_v1.py` → … → `build_step2_layer11_final_recommendation_v2.py`, `consolidate_step2_to_excel.py` | `Step2_Final_Evidence_Package.xlsx` |
+| 5. PI workflow + automation analysis | `step3a1_…_v2.py` → `step3a2_…_v3.py` → `step3a4_…_v3_patch1.py` → `step3b_…_v3.py` → `step3c_…_v3.py` → `step3d_…_v2.py` | workflow map, automation boundary |
+| 6. PI prototype validation + replay | `step3e2_pi_…_v1.py`, `step3e3_pi_…_v2.py`, `step3f_pi_…_v2.py`, `step3g_pi_…_v2.py`, `step3h_pi_…_v6.py`, `step3i_pi_…_v3.py` | validation, value and replay workbooks |
+| 7. LA extension (whole pipeline) | `la_run_pipeline.py` (runs every `step3*_la_*` script) | LA outputs, see [docs/LA_AUTOMATION.md](docs/LA_AUTOMATION.md) |
+| Demos | `demos/pi_payroll_items/`, `demos/la_leave_applications/` | the GIF above / the videos |
+
+Full script names are listed in [section 17](#17-reproducibility).
+
+---
+
 ## Author
 
 **Name:** Gaurav Girish Rathod  
@@ -15,18 +81,6 @@ A seven-day FDE-style investigation that turns raw desktop-operation logs into:
 4. a working human-in-the-loop automation prototype.
 
 The project uses **Dataset A** as the labelled development/evaluation dataset and **Dataset B** as the unlabelled production-style dataset.
-
-## Automation Demo
-
-**Latest LA visible automation demo:**  
-https://youtu.be/82_9SsIhONg
-
-**Earlier PI-only demo:**  
-https://youtu.be/LL4OfRidPTM
-
-The earlier video documents the original PI prototype.
-
----
 
 ## Project Objective
 
@@ -1193,6 +1247,13 @@ raw_data/
 
 Do not commit raw operational data or screenshots.
 
+**Pseudonymised session IDs.** Session IDs in the raw logs end with the recording computer's
+name (for example a person's name). In every committed file these are replaced with neutral
+codes (`ses_20260701-164424-DEV01` … `DEV08`), and names in window titles and user-folder paths
+are replaced the same way. The mapping is kept locally in `anonymization_map.PRIVATE.csv`, which
+git ignores. Re-running the pipeline on the raw data regenerates the original IDs; to compare
+with the committed outputs, map them through that file first.
+
 ---
 
 ## Core Processing
@@ -1204,10 +1265,10 @@ The repository contains scripts corresponding to:
 ```text
 ground_truth.py
 gt_boundaries.py
-boundary_signal_analysis.py
+boundary_analysis.py
 train_segment_boundary_model_repaired.py
-rebuild_gt_and_segment_evaluation.py
-build_final_dataset_b_segments.py
+rebuild_gt_and_segment_evaluation_v2.py
+build_final_dataset_b_segments_v2.py
 ```
 
 The final B segmentation should result in:
@@ -1254,34 +1315,32 @@ step3a2_pi_chronological_workflow_reconstruction_v3.py
 step3a4_pi_workflow_map_v3_patch1.py
 step3b_pi_automation_boundary_v3.py
 step3c_pi_parameterized_vs_branch_analysis_v3.py
-step3d_pi_technical_interface_discovery_v2.xlsx
+step3d_pi_technical_interface_discovery_v2.py
 step3e2_pi_prototype_validation_v1.py
 step3e3_pi_final_prototype_assessment_v2.py
 step3f_pi_prototype_variant_validation_v2.py
 step3g_pi_value_quantification_v2.py
 step3h_pi_real_dataset_replay_v6.py
-step3i_pi_real_data_extraction_similarity_v4.py
+step3i_pi_real_data_extraction_similarity_v3.py
 ```
 
-For the prototype sandbox:
+Both demos are self-contained in `demos/` and use a local reconstructed interface:
 
 ```bash
-cd prototype_pi_sandbox
+pip install -r requirements.txt
+python -m playwright install chromium
+
+# PI - payroll items (human gate: never clicks Register / Hold)
+python demos/pi_payroll_items/pi_sandbox_server.py --open   # just view the interface
+python demos/pi_payroll_items/pi_demo_runner_live.py        # watch the automation run
+
+# LA - leave applications
+python demos/la_leave_applications/la_demo_runner_live.py
 ```
 
-The sandbox contains the reconstructed PI interface and runner.
+The pipeline scripts above read and write the pipeline copies in `prototype/`.
 
-For the live browser demonstration, the live runner is intended to be:
-
-```bash
-python pi_demo_runner_live.py
-```
-
-The live runner should be committed into the repository as part of the final submission.
-
-The automation demo is also available at:
-
-https://youtu.be/LL4OfRidPTM
+Demo videos: [LA + PI](https://youtu.be/82_9SsIhONg) · [earlier PI-only](https://youtu.be/LL4OfRidPTM)
 
 ---
 
@@ -1297,7 +1356,7 @@ STEP2_DECISION_SCORECARD_FINAL.xlsx
 
 step3a4_pi_workflow_map_v3.xlsx
 step3b_pi_automation_boundary_v3.xlsx
-step3d_pi_technical_interface_discovery_v2.xlsx
+step3d_pi_technical_interface_discovery_v2.py
 step3e2_pi_prototype_validation_v1.xlsx
 step3e3_pi_final_prototype_assessment_v1.xlsx
 step3f_pi_actual_variant_validation_v1.xlsx
@@ -1305,10 +1364,10 @@ step3g_pi_value_quantification_*.xlsx
 step3h_pi_real_dataset_replay_v6.xlsx
 step3i_pi_real_data_extraction_similarity_v3.xlsx
 
-FINAL_REPORT_From_Operation_Logs_to_Automation_Proposal.pdf
-FINAL_REPORT_From_Operation_Logs_to_Automation_Proposal.docx
+FINAL_REPORT_From_Operation_Logs_to_Automation_Proposal_FINAL.pdf
+FINAL_REPORT_From_Operation_Logs_to_Automation_Proposal_FINAL.docx
 
-Work log / WORK_LOG.md
+Work_log_Final.docx
 README.md
 ```
 
@@ -1318,39 +1377,20 @@ Intermediate/debug files may exist for reproducibility and historical investigat
 
 # 19. Git History
 
-The development history was kept meaningful rather than collapsing the project into one final commit.
+The history is kept as it happened (21 commits, 8–19 September 2026) instead of being squashed, because the failed experiments and corrections explain how the final pipeline was reached:
 
-The documented progression includes commits corresponding to:
-
-```text
-Initialize project structure
-Add initial dataset discovery loader
-Improve dataset validation
-Build canonical session reconstruction
-Add ground truth extraction
-Add ground truth boundary extraction
-Add baseline segmentation and error analysis
-...
-Step 2 analysis / semantic evidence / automation decision
-Step 3 PI prototype and validation
-```
-
-The repository intentionally records methodological corrections and failed experiments because they explain how the final pipeline was reached.
-
-Before submission, verify:
+| Date | Commits | What changed |
+|---|---|---|
+| 8–9 Sep | `b2a6ff8` → `2db3ac5` | Project structure, dataset loader, session reconstruction, ground-truth boundaries |
+| 10 Sep | `bf19f90` → `922aac2` | Baseline segmentation and error analysis, boundary experiments, Dataset-B segmentation |
+| 13–15 Sep | `850d479` → `5be2bb4` | Step 2: process families, evidence layers, automation recommendation, final `segments.jsonl` |
+| 16–18 Sep | `071ee16` → `6006423` | Step 3: PI prototype, validation, automation visuals, draft reports |
+| 19 Sep | `a65b1a0` → `74eac07` | LA extension, final documentation and outputs, repository tidy-up |
+| Dec 2026 | latest | Review fixes: LA code restored, `requirements.txt`, self-contained `demos/`, pseudonymised session IDs, archived old script versions, project summary at the top of this README |
 
 ```bash
-git status
-git log --oneline --decorate -20
+git log --oneline --decorate
 ```
-
-and confirm that:
-
-- raw data is not tracked,
-- final `segments.jsonl` is tracked,
-- authoritative reports/artifacts are tracked as intended,
-- the live prototype runner is included and committed,
-- there are no credentials or secrets in Git history or working files.
 
 ---
 
@@ -1427,36 +1467,20 @@ The prototype does not delegate the final business decision to an AI model.
 
 # 23. Final Submission Checklist
 
-Before submission, verify:
-
 ```text
-[ ] segments.jsonl contains all 540 Dataset-B inferred work units
-[ ] segments.jsonl is not PI-only
-[ ] Dataset A segmentation methodology is documented
-[ ] Dataset B limitations are documented
-[ ] Step-2 family counts and absolute time are documented
-[ ] PI / LA candidate rationale is documented
-[ ] PI human-decision boundary is explicit
-[ ] LA attendance/leave follow-on prototype is documented
-[ ] Latest PI/LA demonstration link is included
-[ ] Prototype is runnable
-[ ] Live runner is inside the repository
-[ ] Live runner is committed to Git
-[ ] 16/16 combined prototype tests are documented
-[ ] 6/6 final variant-validation tests are documented
-[ ] Real Dataset-B PI replay evidence is documented
-[ ] Production integration limitation is explicit
-[ ] Manual work remaining is documented
-[ ] Realistic impact methodology is documented
-[ ] Risks and mitigations are documented
-[ ] Seven-day allocation is included
-[ ] Detailed work log is included/submitted
-[ ] Final report is included
-[ ] Raw data is not committed
-[ ] No secrets/credentials are committed
-[ ] Git history is clean and meaningful
-[ ] Final submission artifacts are clearly identified
-[ ] LA prototype remains clearly identified as a follow-on local prototype
+[x] segments.jsonl contains all 540 Dataset-B inferred work units (all families, not PI-only)
+[x] Dataset A segmentation methodology and Dataset B limitations are documented
+[x] Step-2 family counts and absolute time are documented
+[x] PI / LA candidate rationale and the PI human-decision boundary are explicit
+[x] LA attendance/leave follow-on prototype is documented and committed (docs/LA_AUTOMATION.md)
+[x] Demonstration videos are linked
+[x] Both prototypes are runnable from demos/ (requirements.txt + Playwright)
+[x] 16/16 combined prototype tests and 6/6 variant-validation tests are documented
+[x] Real Dataset-B PI replay evidence is documented
+[x] Production-integration limitation, manual work remaining and risks are documented
+[x] Seven-day allocation, work log and final report are included (reports/)
+[x] Raw data is not committed; device names in session IDs are pseudonymised
+[x] No secrets or credentials are committed
 ```
 
 ---
@@ -1603,14 +1627,14 @@ src/step3e3_la_final_prototype_assessment_v1.py
 src/step3f_la_prototype_variant_validation_v1.py
 src/step3g_la_value_quantification_v1.py
 src/step3h_la_real_dataset_replay_v1.py
-src/step3i_la_real_dataset_extraction_similarity_v1.py
+src/step3i_la_real_data_extraction_similarity_v1.py
 src/la_run_pipeline.py
 
 prototype/la_leave_applications.html
 prototype/la_test_cases.json
 prototype/la_demo_runner.py
 prototype/la_demo_runner_live.py
-README_LA_AUTOMATION.md
+docs/LA_AUTOMATION.md
 ```
 
 Latest visible demonstration:
